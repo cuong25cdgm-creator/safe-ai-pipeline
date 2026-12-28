@@ -166,3 +166,58 @@ def test_build_prompt_non_string_input_raises(tmp_path):
     with pytest.raises(ValueError, match="must be a string"):
         build_prompt("debug", None, library_path=lib_path)
 
+
+# ==================== Step 4: prompts/library.json ====================
+LIBRARY_PATH = Path(__file__).resolve().parent.parent / "prompts" / "library.json"
+
+
+def _load_real_library() -> dict:
+    with open(LIBRARY_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_prompt_library_has_three_versioned_tasks():
+    lib = _load_real_library()
+    assert set(lib.keys()) == {"debug", "review", "generate"}
+    for task, entry in lib.items():
+        assert isinstance(entry["prompt_id"], str) and entry["prompt_id"]
+        assert "{{input}}" in entry["before"]
+        assert "v1" in entry["versions"] and "v2" in entry["versions"]
+        for ver, tpl in entry["versions"].items():
+            assert "{{input}}" in tpl, f"{task}:{ver} missing {{{{input}}}}"
+
+
+@pytest.mark.parametrize("task", ["debug", "review", "generate"])
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_prompt_library_structured_contract(task, version):
+    sample = "print(1 / 0)"
+    res = build_prompt(task, sample, version=version)
+
+    assert res["version"] == version
+    text = res["prompt_text"]
+    assert "Role:" in text
+    assert "Context:" in text
+    assert "Task:" in text
+    assert f"<input>\n{sample}\n</input>" in text
+    assert "{{input}}" not in text
+
+    for field in ['"task"', '"summary"', '"code"', '"issues"', '"confidence"']:
+        assert field in text
+    assert "low" in text and "medium" in text and "high" in text
+    assert "raw JSON" in text
+    assert "no extra keys" in text
+
+
+@pytest.mark.parametrize("task", ["debug", "review", "generate"])
+def test_prompt_library_before_differs_from_v1(task):
+    sample = "x = [1, 2]\nprint(x[5])"
+    before = build_prompt(task, sample, use_before=True)
+    after = build_prompt(task, sample, version="v1")
+
+    assert before["version"] == "before"
+    assert after["version"] == "v1"
+    assert before["prompt_id"] == after["prompt_id"]
+    assert before["prompt_text"] != after["prompt_text"]
+    assert len(after["prompt_text"]) > len(before["prompt_text"])
+
+
