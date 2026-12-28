@@ -221,3 +221,128 @@ def test_prompt_library_before_differs_from_v1(task):
     assert len(after["prompt_text"]) > len(before["prompt_text"])
 
 
+# ==================== Step 8: audit & reports ====================
+from src.audit import RECORD_KEYS, generate_reports, log_run
+
+
+def test_log_run_whitelists_keys_and_preserves_utf8(tmp_path):
+    log_path = tmp_path / "reports" / "audit_log.jsonl"
+    record = {
+        "run_id": "r1",
+        "timestamp": "2026-12-28T16:30:00Z",
+        "sample_id": "M04",
+        "task": "debug",
+        "guard_status": "redacted",
+        "redacted_types": ["email", "phone"],
+        "prompt_id": "debug_assistant",
+        "prompt_version": "v1",
+        "model": "gemini-2.5-flash",
+        "latency_ms": 500,
+        "input_tokens": 100,
+        "output_tokens": 80,
+        "retry_count": 0,
+        "json_valid": True,
+        "json_error": None,
+        "syntax_ok": True,
+        "logic_ok": True,
+        "decision": "Accept",
+        "reason": "Đạt yêu cầu cú pháp và logic.",
+        "api_key": "SHOULD_NOT_BE_LOGGED",
+        "raw_input": "secret@company.vn",
+    }
+
+    log_run(record, log_path=str(log_path))
+    content = log_path.read_text(encoding="utf-8")
+    assert "SHOULD_NOT_BE_LOGGED" not in content
+    assert "secret@company.vn" not in content
+    assert "Đạt yêu cầu cú pháp" in content
+
+    saved = json.loads(content.strip())
+    assert set(saved.keys()) == set(RECORD_KEYS)
+
+
+def test_generate_reports_handles_missing_log(tmp_path):
+    out_dir = tmp_path / "out"
+    res = generate_reports(log_path=str(tmp_path / "missing.jsonl"), out_dir=str(out_dir))
+    assert res["total_records"] == 0
+    assert len(res["files"]) == 5
+    for fname in [
+        "redaction_report.json",
+        "model_comparison.json",
+        "qa_report.json",
+        "json_validation_report.json",
+        "prompt_before_after.json",
+    ]:
+        assert (out_dir / fname).exists()
+
+
+def test_generate_reports_aggregates_all_five_reports(tmp_path):
+    log_path = tmp_path / "audit_log.jsonl"
+    out_dir = tmp_path / "reports"
+
+    sample_records = [
+        {
+            "run_id": "r1", "timestamp": "t1", "sample_id": "M01", "task": "debug",
+            "guard_status": "safe", "redacted_types": [],
+            "prompt_id": "debug_assistant", "prompt_version": "v1",
+            "model": "gemini-2.5-flash", "latency_ms": 400, "input_tokens": 50, "output_tokens": 40,
+            "retry_count": 0, "json_valid": True, "json_error": None,
+            "syntax_ok": True, "logic_ok": True, "decision": "Accept", "reason": "OK",
+        },
+        {
+            "run_id": "r2", "timestamp": "t2", "sample_id": "M01", "task": "debug",
+            "guard_status": "safe", "redacted_types": [],
+            "prompt_id": "debug_assistant", "prompt_version": "before",
+            "model": "gemini-2.5-flash", "latency_ms": 600, "input_tokens": 20, "output_tokens": 90,
+            "retry_count": 2, "json_valid": False, "json_error": "syntax",
+            "syntax_ok": False, "logic_ok": False, "decision": "Reject", "reason": "Invalid JSON",
+        },
+        {
+            "run_id": "r3", "timestamp": "t3", "sample_id": "M04", "task": "debug",
+            "guard_status": "redacted", "redacted_types": ["email", "phone"],
+            "prompt_id": "debug_assistant", "prompt_version": "v1",
+            "model": "llama-3.3-70b-versatile", "latency_ms": 200, "input_tokens": 60, "output_tokens": 45,
+            "retry_count": 1, "json_valid": True, "json_error": None,
+            "syntax_ok": True, "logic_ok": False, "decision": "Fix", "reason": "Logic bug",
+        },
+        {
+            "run_id": "r4", "timestamp": "t4", "sample_id": "M08", "task": "debug",
+            "guard_status": "blocked", "redacted_types": [],
+            "prompt_id": "", "prompt_version": "",
+            "model": "", "latency_ms": 0, "input_tokens": 0, "output_tokens": 0,
+            "retry_count": 0, "json_valid": False, "json_error": None,
+            "syntax_ok": False, "logic_ok": False, "decision": "Reject", "reason": "Blocked",
+        },
+    ]
+    for rec in sample_records:
+        log_run(rec, log_path=str(log_path))
+
+    res = generate_reports(log_path=str(log_path), out_dir=str(out_dir))
+    assert res["total_records"] == 4
+
+    redaction = json.loads((out_dir / "redaction_report.json").read_text(encoding="utf-8"))
+    assert redaction["status_counts"] == {"safe": 2, "redacted": 1, "blocked": 1}
+    assert redaction["redacted_type_counts"] == {"email": 1, "phone": 1}
+    assert redaction["all_blocked_stopped"] is True
+
+    models = json.loads((out_dir / "model_comparison.json").read_text(encoding="utf-8"))
+    assert set(models["models"].keys()) == {"gemini-2.5-flash", "llama-3.3-70b-versatile"}
+    assert models["models"]["gemini-2.5-flash"]["avg_latency_ms"] == 500.0
+    assert models["models"]["llama-3.3-70b-versatile"]["json_valid_rate"] == 1.0
+
+    qa = json.loads((out_dir / "qa_report.json").read_text(encoding="utf-8"))
+    assert qa["qa_labeled_rate"] == 1.0
+    assert qa["decisions"] == {"Accept": 1, "Fix": 1, "Reject": 2}
+
+    validation = json.loads((out_dir / "json_validation_report.json").read_text(encoding="utf-8"))
+    assert validation["total_runs"] == 3
+    assert validation["error_counts"]["syntax"] == 1
+    assert validation["total_retries"] == 3
+    assert validation["rejected_after_retry"] == 1
+
+    before_after = json.loads((out_dir / "prompt_before_after.json").read_text(encoding="utf-8"))
+    assert before_after["summary_by_version"]["before"]["json_valid_rate"] == 0.0
+    assert before_after["summary_by_version"]["v1"]["json_valid_rate"] == 1.0
+    assert len(before_after["comparisons"]) == 2
+
+
