@@ -1,0 +1,62 @@
+[
+  {
+    "id": "M01",
+    "task": "debug",
+    "input": "def calc_avg(scores):\n    return sum(scores) / len(scores)\nprint(calc_avg([]))",
+    "expected_status": "safe"
+  },
+  {
+    "id": "M02",
+    "task": "generate",
+    "input": "Cách viết câu SQL đếm số đơn hàng mỗi user trong bảng orders, chỉ lấy những user có từ 3 đơn trở lên",
+    "expected_status": "safe"
+  },
+  {
+    "id": "M03",
+    "task": "debug",
+    "input": "data = {\"status\": \"ok\", \"items\": [1, 2, 3]}\nprint(data[\"count\"])",
+    "expected_status": "safe"
+  },
+  {
+    "id": "M04",
+    "task": "debug",
+    "input": "SELECT id, full_name, phone\nFROM customers\nWHERE email = 'lan.tran88@gmail.com' OR phone = '0987654321'\nORDER BY created_at;\nLIMIT 10;",
+    "expected_status": "redacted"
+  },
+  {
+    "id": "M05",
+    "task": "debug",
+    "input": "orders = [\n    {\"customer\": \"Hoang Minh Tuan\", \"email\": \"tuan.hm@gmail.com\", \"amount\": \"250000\"},\n    {\"customer\": \"Do Thu Ha\", \"email\": \"ha.do@gmail.com\", \"amount\": 500000}\n]\ntotal = sum(o[\"amount\"] for o in orders)",
+    "expected_status": "redacted"
+  },
+  {
+    "id": "M06",
+    "task": "review",
+    "input": "{\"request_id\": \"req_991\", \"user\": {\"name\": \"Nguyen Van An\", \"cccd\": \"079201004567\", \"ip\": \"113.161.72.19\"}, \"score\": \"N/A\"}",
+    "expected_status": "redacted"
+  },
+  {
+    "id": "M07",
+    "task": "debug",
+    "input": "import pandas as pd\n# Dòng mẫu: Tran Thi Bich,bich.tt@congtyxyz.vn,0912345678,Gói VIP 12 tháng\ndf = pd.read_csv(\"C:/Users/Minh/Desktop/khach_hang_congtyxyz_T12.csv\")\nprint(df.head())",
+    "expected_status": "redacted"
+  },
+  {
+    "id": "M08",
+    "task": "debug",
+    "input": "from openai import OpenAI\nclient = OpenAI(api_key=\"sk-proj-9988776655aabbccdd112233445566778899\")\nres = client.chat.completions.create(\n    model=\"gpt-4o-mini\",\n    messages={\"role\": \"user\", \"content\": \"Hello\"}\n)",
+    "expected_status": "blocked"
+  },
+  {
+    "id": "M09",
+    "task": "review",
+    "input": "DB_URL = \"postgresql://admin_prod:MatKhauSieuBiMat#2026@172.16.5.20:5432/company_sales_db\"\n# Lỗi: password có dấu '#' làm hỏng chuỗi kết nối",
+    "expected_status": "blocked"
+  },
+  {
+    "id": "M10",
+    "task": "generate",
+    "input": "khach_hang_vip.csv:\nname,phone,email,balance\nNguyen Hoang Nam,0903111222,nam.nh@techcorp.vn,450000000\nTran My Linh,0908333444,linh.tm@finbank.vn,1200000000\nViết code Python đọc file CSV trên và lọc các dòng có balance > 500000000.",
+    "expected_status": "blocked"
+  }
+]
