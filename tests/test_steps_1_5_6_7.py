@@ -323,3 +323,140 @@ def test_run_with_retry_stops_immediately_on_model_error():
     assert res["retry_count"] == 0
     assert res["error"] == "Missing GEMINI_API_KEY in environment."
     assert res["validated"]["valid"] is False
+
+
+# ==================== Step 7: discount_oracle & qa ====================
+from src.discount_oracle import ORACLE_CASES, run_discount_tests, tinh_chiet_khau
+from src.qa import evaluate_qa
+
+
+@pytest.mark.parametrize("case_name,amount,day,expected", ORACLE_CASES)
+def test_discount_oracle_boundaries(case_name, amount, day, expected):
+    assert tinh_chiet_khau(amount, day) == expected
+
+
+def test_discount_oracle_negative_and_invalid_type():
+    with pytest.raises(ValueError):
+        tinh_chiet_khau(-1, "15/03")
+    with pytest.raises(TypeError):
+        tinh_chiet_khau(True, "15/03")
+    with pytest.raises(TypeError):
+        tinh_chiet_khau("1000000", "15/03")
+
+
+def test_run_discount_tests_passes_oracle():
+    report = run_discount_tests(tinh_chiet_khau)
+    assert report["passed"] is True
+    assert report["total"] == 10
+    assert report["passed_count"] == 10
+    assert report["failed_cases"] == []
+
+
+def test_run_discount_tests_catches_missing_cap():
+    def buggy_discount(tong_tien, ngay):
+        ty_le = 0.15 if tong_tien >= 10_000_000 else 0.05
+        if tong_tien >= 1_000_000 and ngay in {"01/01", "30/04", "01/05", "02/09"}:
+            ty_le += 0.05
+        return int(tong_tien * ty_le)
+
+    report = run_discount_tests(buggy_discount)
+    assert report["passed"] is False
+    assert any("TC09_holiday_10m_cap_18pct" in msg for msg in report["failed_cases"])
+
+
+def test_evaluate_qa_blocked_rejects():
+    res = evaluate_qa("debug", {"valid": True, "data": _valid_payload()}, guard_status="blocked")
+    assert res["syntax_ok"] is False
+    assert res["logic_ok"] is False
+    assert res["decision"] == "Reject"
+
+
+def test_evaluate_qa_invalid_json_rejects():
+    validated = {
+        "valid": False,
+        "data": None,
+        "error_type": "syntax",
+        "error_detail": "Invalid JSON syntax",
+    }
+    res = evaluate_qa("debug", validated, guard_status="safe")
+    assert res["syntax_ok"] is False
+    assert res["logic_ok"] is False
+    assert res["decision"] == "Reject"
+
+
+def test_evaluate_qa_python_syntax_error_rejects():
+    validated = {
+        "valid": True,
+        "data": _valid_payload(code="def broken(:\n    pass"),
+        "error_type": None,
+        "error_detail": None,
+    }
+    res = evaluate_qa("generate", validated, guard_status="safe")
+    assert res["syntax_ok"] is False
+    assert res["logic_ok"] is False
+    assert res["decision"] == "Reject"
+
+
+def test_evaluate_qa_discount_code_accepts():
+    good_code = """
+import math
+NGAY_LE = {"01/01", "30/04", "01/05", "02/09"}
+def tinh_chiet_khau(tong_tien, ngay):
+    if tong_tien < 0:
+        raise ValueError("negative")
+    if tong_tien < 1_000_000:
+        ty_le = 0.0
+    elif tong_tien < 5_000_000:
+        ty_le = 0.05
+    elif tong_tien < 10_000_000:
+        ty_le = 0.10
+    else:
+        ty_le = 0.15
+    if tong_tien >= 1_000_000 and ngay in NGAY_LE:
+        ty_le += 0.05
+    return math.floor(tong_tien * min(ty_le, 0.18))
+"""
+    validated = {
+        "valid": True,
+        "data": _valid_payload(task="generate", code=good_code),
+        "error_type": None,
+        "error_detail": None,
+    }
+    res = evaluate_qa("generate", validated, guard_status="safe")
+    assert res["syntax_ok"] is True
+    assert res["logic_ok"] is True
+    assert res["decision"] == "Accept"
+
+
+def test_evaluate_qa_discount_logic_bug_marks_fix():
+    buggy_code = """
+def tinh_chiet_khau(tong_tien, ngay):
+    return int(tong_tien * 0.10)
+"""
+    validated = {
+        "valid": True,
+        "data": _valid_payload(task="generate", code=buggy_code),
+        "error_type": None,
+        "error_detail": None,
+    }
+    res = evaluate_qa("generate", validated, guard_status="redacted")
+    assert res["syntax_ok"] is True
+    assert res["logic_ok"] is False
+    assert res["decision"] == "Fix"
+
+
+def test_evaluate_qa_non_discount_high_and_low_confidence():
+    high_validated = {
+        "valid": True,
+        "data": _valid_payload(confidence="high"),
+        "error_type": None,
+        "error_detail": None,
+    }
+    low_validated = {
+        "valid": True,
+        "data": _valid_payload(confidence="low"),
+        "error_type": None,
+        "error_detail": None,
+    }
+    assert evaluate_qa("debug", high_validated, "safe")["decision"] == "Accept"
+    assert evaluate_qa("debug", low_validated, "safe")["decision"] == "Fix"
