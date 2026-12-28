@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SafeAICodingOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task", "summary", "code", "issues", "confidence"],
+  "properties": {
+    "task": {
+      "type": "string",
+      "enum": ["debug", "review", "generate"]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 500
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    }
+  }
+}
