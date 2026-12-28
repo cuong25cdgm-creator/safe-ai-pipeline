@@ -39,3 +39,101 @@ def test_guard_exact_max_chars_boundary():
     res = check_input("generate", "a" * 8000, max_chars=8000)
     assert res["ok"] is True
     assert res["est_tokens"] == 2000
+
+
+# ==================== Step 5: model_runner ====================
+from types import SimpleNamespace
+from unittest.mock import patch
+from src.model_runner import _call_gemini, _call_groq, call_model
+
+
+def test_call_model_unsupported_provider():
+    res = call_model("openai", "hello")
+    assert res["model"] == ""
+    assert res["raw_text"] == ""
+    assert res["error"] is not None
+    assert "Unsupported provider" in res["error"]
+
+
+def test_call_model_missing_gemini_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    res = call_model("gemini", "hello")
+    assert res["raw_text"] == ""
+    assert res["error"] == "Missing GEMINI_API_KEY in environment."
+
+
+def test_call_model_missing_groq_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    res = call_model("groq", "hello")
+    assert res["raw_text"] == ""
+    assert res["error"] == "Missing GROQ_API_KEY in environment."
+
+
+def test_call_model_gemini_mock(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-test")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-flash")
+    fake_resp = {
+        "model": "gemini-2.5-flash",
+        "raw_text": '{"ok": true}',
+        "latency_ms": 120,
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "error": None,
+    }
+    with patch("src.model_runner._call_gemini", return_value=fake_resp) as mock_fn:
+        res = call_model(" GEMINI ", "test prompt")
+        mock_fn.assert_called_once_with("test prompt", "fake-key-for-test", "gemini-2.5-flash")
+        assert res == fake_resp
+
+
+def test_call_model_groq_exception_returns_error_without_secret(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "fake-secret-value")
+    with patch("src.model_runner._call_groq", side_effect=RuntimeError("fake-secret-value")):
+        res = call_model("groq", "test prompt")
+        assert res["error"] == "Groq API error: RuntimeError"
+        assert "fake-secret-value" not in res["error"]
+        assert res["raw_text"] == ""
+
+
+def test_call_gemini_parses_sdk_response():
+    fake_sdk_resp = SimpleNamespace(
+        text='{"task": "debug"}',
+        usage_metadata=SimpleNamespace(prompt_token_count=12, candidates_token_count=8),
+    )
+
+    class FakeClient:
+        def __init__(self, api_key):
+            self.api_key = api_key
+            self.models = SimpleNamespace(generate_content=lambda model, contents: fake_sdk_resp)
+
+    with patch("google.genai.Client", FakeClient):
+        res = _call_gemini("hi", "fake-key", "gemini-2.5-flash")
+        assert res["model"] == "gemini-2.5-flash"
+        assert res["raw_text"] == '{"task": "debug"}'
+        assert res["input_tokens"] == 12
+        assert res["output_tokens"] == 8
+        assert res["latency_ms"] >= 0
+        assert res["error"] is None
+
+
+def test_call_groq_parses_sdk_response():
+    fake_sdk_resp = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content='{"task": "review"}'))],
+        usage=SimpleNamespace(prompt_tokens=15, completion_tokens=9),
+    )
+
+    class FakeGroq:
+        def __init__(self, api_key):
+            self.api_key = api_key
+            self.chat = SimpleNamespace(
+                completions=SimpleNamespace(create=lambda model, messages: fake_sdk_resp)
+            )
+
+    with patch("groq.Groq", FakeGroq):
+        res = _call_groq("hi", "fake-key", "llama-3.3-70b-versatile")
+        assert res["model"] == "llama-3.3-70b-versatile"
+        assert res["raw_text"] == '{"task": "review"}'
+        assert res["input_tokens"] == 15
+        assert res["output_tokens"] == 9
+        assert res["latency_ms"] >= 0
+        assert res["error"] is None
