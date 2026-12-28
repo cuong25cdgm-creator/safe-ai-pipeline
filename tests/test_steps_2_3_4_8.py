@@ -102,3 +102,67 @@ def test_redact_empty_or_non_string_input(text):
         "redacted_types": [],
         "blocked_reasons": [],
     }
+
+
+# ==================== Step 3: prompt_builder ====================
+from src.prompt_builder import build_prompt
+
+
+def _write_temp_library(tmp_path: Path) -> Path:
+    lib = {
+        "debug": {
+            "prompt_id": "debug_assistant",
+            "before": "Fix this code:\n{{input}}",
+            "versions": {
+                "v1": (
+                    "Role: Senior Python Developer\n"
+                    "Context: Safe coding pipeline\n"
+                    "Task: Debug the input below and return raw JSON only.\n"
+                    "<input>\n{{input}}\n</input>"
+                )
+            },
+        }
+    }
+    path = tmp_path / "library.json"
+    path.write_text(json.dumps(lib, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_build_prompt_v1_substitutes_input_with_braces(tmp_path):
+    lib_path = _write_temp_library(tmp_path)
+    code_with_braces = 'data = {"status": "ok", "items": [1, 2, 3]}'
+    res = build_prompt(" DEBUG ", code_with_braces, version="v1", library_path=lib_path)
+
+    assert set(res.keys()) == {"prompt_id", "version", "prompt_text"}
+    assert res["prompt_id"] == "debug_assistant"
+    assert res["version"] == "v1"
+    assert f"<input>\n{code_with_braces}\n</input>" in res["prompt_text"]
+    assert "{{input}}" not in res["prompt_text"]
+
+
+def test_build_prompt_use_before(tmp_path):
+    lib_path = _write_temp_library(tmp_path)
+    res = build_prompt("debug", "print(1/0)", use_before=True, library_path=lib_path)
+
+    assert res["prompt_id"] == "debug_assistant"
+    assert res["version"] == "before"
+    assert res["prompt_text"] == "Fix this code:\nprint(1/0)"
+
+
+def test_build_prompt_unknown_task_raises(tmp_path):
+    lib_path = _write_temp_library(tmp_path)
+    with pytest.raises(ValueError, match="Unknown task"):
+        build_prompt("summarize", "hello", library_path=lib_path)
+
+
+def test_build_prompt_unknown_version_raises(tmp_path):
+    lib_path = _write_temp_library(tmp_path)
+    with pytest.raises(ValueError, match="Unknown version"):
+        build_prompt("debug", "hello", version="v99", library_path=lib_path)
+
+
+def test_build_prompt_non_string_input_raises(tmp_path):
+    lib_path = _write_temp_library(tmp_path)
+    with pytest.raises(ValueError, match="must be a string"):
+        build_prompt("debug", None, library_path=lib_path)
+
