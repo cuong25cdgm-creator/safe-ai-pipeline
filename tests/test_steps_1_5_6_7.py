@@ -137,3 +137,189 @@ def test_call_groq_parses_sdk_response():
         assert res["output_tokens"] == 9
         assert res["latency_ms"] >= 0
         assert res["error"] is None
+
+
+# ==================== Step 6: validator ====================
+import json
+from src.validator import run_with_retry, validate_output
+
+
+def _valid_payload(**overrides) -> dict:
+    payload = {
+        "task": "debug",
+        "summary": "Fixed division by zero when list is empty.",
+        "code": "def calc_avg(nums):\n    return 0 if not nums else sum(nums) / len(nums)",
+        "issues": ["ZeroDivisionError on empty list"],
+        "confidence": "high",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_validate_output_valid_json():
+    res = validate_output(json.dumps(_valid_payload()))
+    assert res["valid"] is True
+    assert res["error_type"] is None
+    assert res["error_detail"] is None
+    assert res["data"]["task"] == "debug"
+
+
+@pytest.mark.parametrize(
+    "bad_raw",
+    [
+        "",
+        "   ",
+        "{broken json",
+        '```json\n{"task": "debug"}\n```',
+        '["not", "an", "object"]',
+    ],
+)
+def test_validate_output_syntax_errors(bad_raw):
+    res = validate_output(bad_raw)
+    assert res["valid"] is False
+    assert res["data"] is None
+    assert res["error_type"] == "syntax"
+
+
+@pytest.mark.parametrize("missing_key", ["summary", "code"])
+def test_validate_output_missing_field(missing_key):
+    payload = _valid_payload()
+    del payload[missing_key]
+    res = validate_output(json.dumps(payload))
+    assert res["valid"] is False
+    assert res["error_type"] == "missing_field"
+    assert missing_key in res["error_detail"]
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"task": "translate"},
+        {"confidence": "very_high"},
+    ],
+)
+def test_validate_output_enum_error(override):
+    res = validate_output(json.dumps(_valid_payload(**override)))
+    assert res["valid"] is False
+    assert res["error_type"] == "enum"
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"summary": "ok"},
+        {"summary": "a" * 501},
+        {"code": ""},
+    ],
+)
+def test_validate_output_length_error(override):
+    res = validate_output(json.dumps(_valid_payload(**override)))
+    assert res["valid"] is False
+    assert res["error_type"] == "length"
+
+
+def test_validate_output_rejects_extra_property():
+    payload = _valid_payload(extra_field="unexpected")
+    res = validate_output(json.dumps(payload))
+    assert res["valid"] is False
+    assert res["error_type"] == "syntax"
+
+
+def test_run_with_retry_passes_first_attempt():
+    calls = []
+
+    def fake_runner(provider, prompt):
+        calls.append(prompt)
+        return {
+            "model": "fake-model",
+            "raw_text": json.dumps(_valid_payload()),
+            "latency_ms": 50,
+            "input_tokens": 10,
+            "output_tokens": 20,
+            "error": None,
+        }
+
+    res = run_with_retry("gemini", "base prompt", max_retries=2, runner=fake_runner)
+    assert len(calls) == 1
+    assert res["retry_count"] == 0
+    assert res["validated"]["valid"] is True
+    assert res["latency_ms"] == 50
+    assert res["input_tokens"] == 10
+    assert res["output_tokens"] == 20
+
+
+def test_run_with_retry_recovers_on_second_attempt():
+    responses = [
+        {
+            "model": "fake-model",
+            "raw_text": "```json\n{}\n```",
+            "latency_ms": 40,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "error": None,
+        },
+        {
+            "model": "fake-model",
+            "raw_text": json.dumps(_valid_payload()),
+            "latency_ms": 60,
+            "input_tokens": 18,
+            "output_tokens": 22,
+            "error": None,
+        },
+    ]
+    calls = []
+
+    def fake_runner(provider, prompt):
+        calls.append(prompt)
+        return responses[len(calls) - 1]
+
+    res = run_with_retry("groq", "base prompt", max_retries=2, runner=fake_runner)
+    assert len(calls) == 2
+    assert "VALIDATION ERROR" in calls[1]
+    assert res["retry_count"] == 1
+    assert res["validated"]["valid"] is True
+    assert res["latency_ms"] == 100
+    assert res["input_tokens"] == 28
+    assert res["output_tokens"] == 27
+
+
+def test_run_with_retry_exhausts_retries():
+    calls = []
+
+    def fake_runner(provider, prompt):
+        calls.append(prompt)
+        return {
+            "model": "fake-model",
+            "raw_text": "{invalid json",
+            "latency_ms": 10,
+            "input_tokens": 5,
+            "output_tokens": 5,
+            "error": None,
+        }
+
+    res = run_with_retry("gemini", "base prompt", max_retries=2, runner=fake_runner)
+    assert len(calls) == 3
+    assert res["retry_count"] == 2
+    assert res["validated"]["valid"] is False
+    assert res["validated"]["error_type"] == "syntax"
+
+
+def test_run_with_retry_stops_immediately_on_model_error():
+    calls = []
+
+    def fake_runner(provider, prompt):
+        calls.append(prompt)
+        return {
+            "model": "gemini-2.5-flash",
+            "raw_text": "",
+            "latency_ms": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "error": "Missing GEMINI_API_KEY in environment.",
+        }
+
+    res = run_with_retry("gemini", "base prompt", max_retries=2, runner=fake_runner)
+    assert len(calls) == 1
+    assert res["retry_count"] == 0
+    assert res["error"] == "Missing GEMINI_API_KEY in environment."
+    assert res["validated"]["valid"] is False
