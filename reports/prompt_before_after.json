@@ -1,0 +1,198 @@
+{
+  "summary_by_version": {
+    "v1": {
+      "runs": 14,
+      "json_valid_rate": 0.9286,
+      "accept_rate": 0.6429,
+      "avg_latency_ms": 1622.64,
+      "avg_output_tokens": 299.71
+    },
+    "before": {
+      "runs": 2,
+      "json_valid_rate": 0.0,
+      "accept_rate": 0.0,
+      "avg_latency_ms": 2158.5,
+      "avg_output_tokens": 668.5
+    }
+  },
+  "comparisons": [
+    {
+      "sample_id": "M01",
+      "task": "debug",
+      "model": "gemini-3.5-flash-lite",
+      "before": {
+        "json_valid": false,
+        "decision": "Reject",
+        "latency_ms": 1168,
+        "output_tokens": 0
+      },
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 2577,
+        "output_tokens": 150
+      }
+    },
+    {
+      "sample_id": "M01",
+      "task": "debug",
+      "model": "openai/gpt-oss-120b",
+      "before": {
+        "json_valid": false,
+        "decision": "Reject",
+        "latency_ms": 3149,
+        "output_tokens": 1337
+      },
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 922,
+        "output_tokens": 273
+      }
+    },
+    {
+      "sample_id": "M02",
+      "task": "generate",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Reject",
+        "latency_ms": 1622,
+        "output_tokens": 163
+      }
+    },
+    {
+      "sample_id": "M02",
+      "task": "generate",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Reject",
+        "latency_ms": 978,
+        "output_tokens": 297
+      }
+    },
+    {
+      "sample_id": "M03",
+      "task": "debug",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": false,
+        "decision": "Reject",
+        "latency_ms": 1968,
+        "output_tokens": 0
+      }
+    },
+    {
+      "sample_id": "M03",
+      "task": "debug",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 852,
+        "output_tokens": 258
+      }
+    },
+    {
+      "sample_id": "M04",
+      "task": "debug",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Reject",
+        "latency_ms": 4448,
+        "output_tokens": 131
+      }
+    },
+    {
+      "sample_id": "M04",
+      "task": "debug",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Reject",
+        "latency_ms": 971,
+        "output_tokens": 299
+      }
+    },
+    {
+      "sample_id": "M05",
+      "task": "debug",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 1336,
+        "output_tokens": 192
+      }
+    },
+    {
+      "sample_id": "M05",
+      "task": "debug",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 904,
+        "output_tokens": 410
+      }
+    },
+    {
+      "sample_id": "M06",
+      "task": "review",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 1101,
+        "output_tokens": 215
+      }
+    },
+    {
+      "sample_id": "M06",
+      "task": "review",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 1745,
+        "output_tokens": 994
+      }
+    },
+    {
+      "sample_id": "M07",
+      "task": "debug",
+      "model": "gemini-3.5-flash-lite",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 1960,
+        "output_tokens": 198
+      }
+    },
+    {
+      "sample_id": "M07",
+      "task": "debug",
+      "model": "openai/gpt-oss-120b",
+      "before": null,
+      "after_v1": {
+        "json_valid": true,
+        "decision": "Accept",
+        "latency_ms": 1333,
+        "output_tokens": 616
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "total_runs": 19,
+  "syntax_ok_count": 9,
+  "logic_ok_count": 9,
+  "decisions": {
+    "Accept": 9,
+    "Fix": 0,
+    "Reject": 10
+  },
+  "qa_labeled_count": 19,
+  "qa_labeled_rate": 1.0
+}

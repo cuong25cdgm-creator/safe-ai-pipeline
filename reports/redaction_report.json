@@ -1,0 +1,37 @@
+{
+  "total_runs": 19,
+  "status_counts": {
+    "safe": 8,
+    "redacted": 8,
+    "blocked": 3
+  },
+  "redacted_type_counts": {
+    "email": 6,
+    "phone": 4,
+    "person_name": 6,
+    "cccd": 2,
+    "ipv4": 2,
+    "file_path": 2
+  },
+  "blocked_samples": [
+    {
+      "sample_id": "M08",
+      "task": "debug",
+      "llm_called": false,
+      "decision": "Reject"
+    },
+    {
+      "sample_id": "M09",
+      "task": "review",
+      "llm_called": false,
+      "decision": "Reject"
+    },
+    {
+      "sample_id": "M10",
+      "task": "generate",
+      "llm_called": false,
+      "decision": "Reject"
+    }
+  ],
+  "all_blocked_stopped": true
+}

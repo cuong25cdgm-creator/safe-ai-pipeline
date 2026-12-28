@@ -1,0 +1,15 @@
+{
+  "total_runs": 16,
+  "valid_count": 13,
+  "invalid_count": 3,
+  "valid_rate": 0.8125,
+  "error_counts": {
+    "syntax": 2,
+    "missing_field": 1,
+    "enum": 0,
+    "length": 0
+  },
+  "total_retries": 2,
+  "avg_retries": 0.12,
+  "rejected_after_retry": 3
+}
