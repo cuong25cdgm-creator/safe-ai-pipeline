@@ -1,0 +1,5 @@
+google-genai
+groq
+jsonschema
+python-dotenv
+pytest
